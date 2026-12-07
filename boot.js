@@ -140,6 +140,30 @@ else config.fda = { url: './bootdisk.img' };
 // the machine issues its first range request.
 if (/\/disks\/[^/]+\.img$/.test((hda || cdrom || '').split('?')[0])) await swReady;
 
+// A Windows disk is far too large for this repository, so it lives in object
+// storage and disks.json names it (see README). When that URL is set, the
+// header offers it; without it the page boots bootdisk.img as before.
+if (!hda && !cdrom) {
+  try {
+    const r = await fetch(new URL('./disks.json', import.meta.url), { cache: 'no-store' });
+    if (r.ok) {
+      const cfg = await r.json();
+      const win = cfg && cfg.windows11;
+      if (win && typeof win.url === 'string' && /^https?:\/\//.test(win.url)) {
+        const btn = document.createElement('button');
+        btn.textContent = win.label || 'Boot Windows 11 disk';
+        btn.title = `Boot the installed disk from ${new URL(win.url).host}`;
+        btn.addEventListener('click', () => {
+          location.search = '?' + new URLSearchParams({ hda: win.url, uefi: '1' });
+        });
+        document.querySelector('header').insertBefore(btn, document.getElementById('status'));
+      }
+    }
+  } catch (_) {
+    /* no disk configured - the built-in boot sector still boots */
+  }
+}
+
 let emulator;
 try {
   emulator = new V86(config);
@@ -161,9 +185,18 @@ const on = (name, fn) => {
 
 on('emulator-ready', () => setStatus('live', 'Machine running'));
 on('emulator-started', () => setStatus('live', 'Machine running'));
+// A disk outside this origin only loads if its host answers CORS and Range.
+const remoteDisk = (() => {
+  try {
+    return new URL(hda || cdrom || '', location.href).origin !== location.origin;
+  } catch (_) {
+    return false;
+  }
+})();
 on('download-error', (e) => {
   const what = (e && (e.file_name || e.url)) || 'image';
-  setStatus('err', `Could not load ${what}`);
+  const hint = remoteDisk ? ` (the disk host must allow ${location.origin} with CORS and Range)` : '';
+  setStatus('err', `Could not load ${what}${hint}`);
 });
 on('screen-set-mode', () => {
   if (statusDot.className.indexOf('live') === -1) setStatus('live', 'Machine running');

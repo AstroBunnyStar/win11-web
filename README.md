@@ -39,6 +39,66 @@ and it is fetched with `cache: 'no-store'`.
 Container formats (VDI, VHD, VHDX, QCOW2, VMDK) are mapped through their block
 tables, so a raw `.vhd` works directly.
 
+## Hosting the disk
+
+The image has to live on a host that sends `Access-Control-Allow-Origin` and
+answers HTTP Range requests. Cloudflare R2 is the cheap fit: Standard storage is
+$0.015/GB-month with the first 10 GB free and no egress charge, so 15.4 GB costs
+about **$0.08/month** (roughly $1/year). Backblaze B2 is comparable (~$0.11/month
+before its 10 GB free allowance, free egress up to 3x stored), but its CORS rules
+are set on the bucket rather than through the S3 API. Bunny Storage is $0.01/GB
+with a $1/month minimum. Wasabi and S3 are more expensive for one object.
+
+1. Create an R2 bucket, enable public access (the `r2.dev` subdomain is fine for
+testing, a custom domain for real use), and add this CORS policy:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://astrobunnystar.github.io"],
+       "AllowedMethods": ["GET", "HEAD"],
+       "AllowedHeaders": ["Range", "x-accept-encoding"],
+       "ExposeHeaders": ["Content-Range", "Accept-Ranges", "Content-Length", "ETag"],
+       "MaxAgeSeconds": 86400
+     }
+   ]
+   ```
+
+   `Content-Range` must be exposed or the emulator cannot see which bytes each
+   206 response carries. `x-accept-encoding` must be allowed: v64 asks for it
+   (zstd-compressed disks), and without it every range request fails its
+   preflight, which is the first thing this page did when the header was
+   missing.
+
+2. Upload the image. `wrangler` refuses objects over 315 MB, so stream it with
+   `rclone`:
+
+   ```bash
+   rclone config create r2 s3 provider=Cloudflare \
+     access_key_id="$R2_ACCESS_KEY_ID" secret_access_key="$R2_SECRET_ACCESS_KEY" \
+     endpoint="https://<account-id>.r2.cloudflarestorage.com"
+   rclone copy win11.vhd r2:<bucket>/ --s3-chunk-size 64M --progress
+   ```
+
+3. Put its public URL in `disks.json` and push. The header then shows
+   "Boot Windows 11 (15.4 GB)", which opens
+   `?hda=<url>&uefi=1`:
+
+   ```json
+   { "windows11": { "label": "Boot Windows 11 (15.4 GB)", "url": "https://pub-<id>.r2.dev/win11.vhd" } }
+   ```
+
+   The URL may be tested without editing anything by opening
+   `?hda=<url>&uefi=1` directly.
+
+A public bucket means anyone with the URL can download the installed Windows
+image; keep it non-public if that matters.
+
+Hosting does not move the boot further. The same image attached locally already
+reaches 1,247 disk reads (106 MB) and then sits in the kernel loop with no
+further disk or I/O-port traffic, so the transport only changes how fast those
+106 MB arrive.
+
 ## Status
 
 The Windows 11 installer boots through OVMF, Windows Boot Manager runs

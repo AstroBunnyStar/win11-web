@@ -75,7 +75,10 @@
       boot it with <code>?hda=./disks/win11.img&amp;uefi=1</code>. Disks are
       read in 64 KB ranges on demand, so even a 64 GB image works, and guest
       writes stay in memory (<code>async=0</code> forces one whole-file
-      download). Raw, VDI, VHD, QCOW2 and VMDK are accepted.
+      download). Raw, VDI, VHD, QCOW2 and VMDK are accepted. A disk served from
+      object storage can be named in <code>disks.json</code>; the page then
+      offers a button that boots it, provided the host sends
+      <code>Access-Control-Allow-Origin</code> and answers Range requests.
     </p>
     <p class="note">
       Status: the installer boots through OVMF, Windows Boot Manager reads
