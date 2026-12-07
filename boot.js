@@ -95,6 +95,9 @@ const config = {
   cpu_type: 'x86_64',
   machine_type: machine,
   acpi: true,
+  // The HPET Windows' HAL wants for its clock timer; v64 only implements it on
+  // q35, where the emulator also generates the matching ACPI table.
+  hpet: machine === 'q35',
   graphics_adapter: 'bochs_vga',
   screen_container: screenContainer,
   autostart: true,
