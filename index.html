@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows 11 — WebAssembly machine</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #05070b; color: #dfe7f3; font: 14px/1.5 ui-sans-serif, system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid #1b2434; }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  header .sub { color: #7d8ba3; font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #f0b429; display: inline-block; margin-right: 6px; }
+  .dot.live { background: #38d39f; }
+  .dot.err { background: #e5534b; }
+  .spacer { flex: 1; }
+  button { background: #141c29; color: #dfe7f3; border: 1px solid #24334a; border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #3b5480; }
+  main { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+  #screen_container { background: #000; border: 1px solid #1b2434; border-radius: 10px; overflow: auto; min-height: 400px; }
+  #screen_container canvas { display: block; }
+  .panel { border: 1px solid #1b2434; border-radius: 10px; padding: 12px 16px; background: #0a0f18; }
+  .panel h2 { font-size: 13px; margin: 0 0 8px; color: #9fb0c9; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  pre { margin: 0; white-space: pre-wrap; color: #b9c7dc; }
+  a { color: #6fb3ff; }
+  .note { color: #8595ad; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Windows 11 — WebAssembly machine</h1>
+  <span class="sub">real x86 machine, JIT-compiled to WASM in this tab (v64)</span>
+  <span class="spacer"></span>
+  <span id="status"><span class="dot"></span><span id="statusText">Starting…</span></span>
+  <button id="btnCad" title="Send Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+  <button id="btnReset" title="Reset the machine">Reset</button>
+</header>
+
+<main>
+  <div id="screen_container">
+    <div style="white-space: pre; font: 14px/14px ui-monospace, monospace; color: #c9d6ea"></div>
+    <canvas></canvas>
+  </div>
+
+  <div class="panel">
+    <h2>What is running</h2>
+    <p class="note" id="what">
+      An emulated PC — BIOS, VGA, PS/2 keyboard and mouse — whose CPU is compiled
+      to WebAssembly while it runs. There is no server-side machine and no
+      streaming: the guest's instructions execute in this tab.
+    </p>
+    <pre id="configLine"></pre>
+  </div>
+
+  <div class="panel">
+    <h2>Booting Windows here</h2>
+    <p class="note">
+      With no parameters the page boots <code>bootdisk.img</code>, a real BIOS
+      boot sector that proves the machine works. Two firmwares ship here:
+      SeaBIOS for BIOS/MBR disks and OVMF for UEFI/GPT disks
+      (<code>uefi=1</code>, which selects the q35 machine). <code>uefi=1</code>
+      gives the machine the four things Windows 11 checks for: OVMF, a TPM 2.0
+      (<code>libtpms</code> behind the CRB interface, measured by the
+      firmware), the <code>x86-64-v2</code> CPU profile and 4 GB of RAM.
+      WebAssembly holds about 2 GB; the rest is host-backed RAM placed above
+      4 GiB, which a 64-bit guest can use (<code>?mem=8192</code> for more,
+      <code>?tpm=0</code> or <code>?cpu=x86-64-v1</code> to drop back).
+    </p>
+    <p class="note">
+      The Windows disk is not in this repository: the installed image is
+      15.4 GB, and GitHub rejects any file over 100 MB (about 1 GB per site).
+      Serve a disk as content-addressed chunks instead &mdash;
+      <code>node make-chunks.mjs win11.vhd disks/win11 45</code> &mdash; and
+      boot it with <code>?hda=./disks/win11.img&amp;uefi=1</code>. Disks are
+      read in 64 KB ranges on demand, so even a 64 GB image works, and guest
+      writes stay in memory (<code>async=0</code> forces one whole-file
+      download). Raw, VDI, VHD, QCOW2 and VMDK are accepted.
+    </p>
+    <p class="note">
+      Status: the installer boots through OVMF, Windows Boot Manager reads
+      106 MB and hands off, and the kernel then hangs in a 28-byte spin loop
+      before it initialises any driver. The machine is real; Windows 11 is not
+      booting yet.
+    </p>
+  </div>
+</main>
+
+<script type="module" src="./boot.js"></script>
+</body>
+</html>

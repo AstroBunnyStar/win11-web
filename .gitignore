@@ -1,0 +1,12 @@
+# Guest disks are far too large for GitHub (100 MB per file, ~1 GB per site).
+disks/
+*.vhd
+*.vhdx
+*.vdi
+*.qcow2
+*.vmdk
+*.iso
+
+node_modules/
+.DS_Store
+Thumbs.db
